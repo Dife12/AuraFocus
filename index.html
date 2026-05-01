@@ -54,6 +54,7 @@
         let gui;
         let isDragging = false;
         const sensitivity = 0.003; // Drag sensitivity
+        let ambientLight, dirLight;
 
         fileInput.addEventListener('change', async (event) => {
             const file = event.target.files[0];
@@ -85,7 +86,7 @@
 
                 // Hide upload UI and setup Three.js
                 uploadContainer.style.display = 'none';
-                initThreeJS(image.width, image.height);
+                initThreeJS(image.width, image.height, depthCanvas);
 
             } catch (error) {
                 console.error('Error:', error);
@@ -105,10 +106,17 @@
             });
         }
 
-        function initThreeJS(imgWidth, imgHeight) {
+        function initThreeJS(imgWidth, imgHeight, depthCanvas) {
             // Setup scene
             scene = new THREE.Scene();
-            scene.add(new THREE.AmbientLight(0xffffff, 1.0)); // Essential for StandardMaterial
+            
+            // Add lights with reduced intensity
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+            scene.add(ambientLight);
+            
+            dirLight = new THREE.DirectionalLight(0xffffff, 0.3);
+            dirLight.position.set(1, 1, 2);
+            scene.add(dirLight);
 
             // Setup camera (positioned close to the plane for immersion)
             camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
@@ -128,7 +136,9 @@
             const material = new THREE.MeshStandardMaterial({
                 map: originalTexture,
                 displacementMap: depthTexture,
-                displacementScale: 0.1, // Default subtle depth
+                displacementScale: 0.2,
+                roughness: 0.8, // More matte appearance
+                metalness: 0.0, // No metallic reflection
                 side: THREE.DoubleSide
             });
 
@@ -140,7 +150,9 @@
             const params = {
                 cameraZ: camera.position.z,
                 displacementScale: material.displacementScale,
-                lookRange: maxRotation
+                lookRange: maxRotation,
+                ambientIntensity: ambientLight.intensity,
+                dirIntensity: dirLight.intensity
             };
 
             gui.add(params, 'cameraZ', 0.1, 10.0).name('Camera Z').onChange((value) => {
@@ -153,6 +165,14 @@
 
             gui.add(params, 'lookRange', 0.0, 1.0).name('Look Range').onChange((value) => {
                 maxRotation = value;
+            });
+
+            gui.add(params, 'ambientIntensity', 0.0, 2.0).name('Ambient Light').onChange((value) => {
+                ambientLight.intensity = value;
+            });
+
+            gui.add(params, 'dirIntensity', 0.0, 2.0).name('Dir Light').onChange((value) => {
+                dirLight.intensity = value;
             });
 
             // Handle window resize
@@ -198,6 +218,10 @@
                 // Update camera rotation
                 camera.rotation.x = currentRotation.x;
                 camera.rotation.y = currentRotation.y;
+                
+                // Make light slightly follow camera rotation (reverse direction)
+                dirLight.position.x = 1 - currentRotation.y * 0.5;
+                dirLight.position.y = 1 + currentRotation.x * 0.5;
                 
                 renderer.render(scene, camera);
             }
